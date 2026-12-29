@@ -1,15 +1,29 @@
-name: Build clone3fix KPM
+name: Build and Release clone3fix KPM
 
 on:
   push:
     branches: [ main, master ]
+    tags: [ 'v*' ]
   pull_request:
   workflow_dispatch:
+    inputs:
+      release:
+        description: 'Create GitHub Release after build'
+        type: boolean
+        default: true
+      tag:
+        description: 'Release tag (used when release=true)'
+        default: 'v1.0.0'
+
+permissions:
+  contents: write
 
 jobs:
   build:
     runs-on: ubuntu-22.04
     timeout-minutes: 15
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
 
@@ -28,6 +42,12 @@ jobs:
       - name: Package module zip
         run: sh build-local-zip.sh out/clone3fix-module.zip
 
+      - name: Checksums
+        run: |
+          cd out
+          sha256sum clone3fix.kpm clone3ctl clone3fix-module.zip > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
       - uses: actions/upload-artifact@v4
         with:
           name: clone3fix-artifacts
@@ -35,3 +55,43 @@ jobs:
             out/clone3fix.kpm
             out/clone3ctl
             out/clone3fix-module.zip
+            out/SHA256SUMS.txt
+
+      - name: Resolve release metadata
+        id: meta
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            RELEASE="${{ github.event.inputs.release }}"
+            TAG="${{ github.event.inputs.tag }}"
+          elif [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+            RELEASE="true"
+            TAG="${{ github.ref_name }}"
+          else
+            RELEASE="false"
+            TAG=""
+          fi
+          echo "release=$RELEASE" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "release=$RELEASE tag=$TAG"
+
+      - name: Publish GitHub Release
+        if: steps.meta.outputs.release == 'true' && steps.meta.outputs.tag != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          gh release delete "$TAG" --yes --cleanup-tag || true
+          NOTES="clone3fix ${TAG}
+
+          KernelPatch KPM: hook \`__arm64_sys_clone3\` to return \`-ENOSYS\`, restoring glibc 2.34+ fallback to \`clone(2)\` on kernels with a broken 4.19 clone3 backport (e.g. Android 17 ported to 4.19, issue WSK-build/DSHBox#54).
+
+          ## Assets
+          - \`clone3fix-module.zip\` — Magisk/APatch module ZIP (auto-loads KPM on boot)
+          - \`clone3fix.kpm\` — KernelPatch module (manual load via \`clone3ctl load\`)
+          - \`clone3ctl\` — static ARM64 control tool (load/unload/ctl/status)
+          - \`SHA256SUMS.txt\` — checksums
+
+          ## Verify
+          \`python3 -c 'import ctypes; l=ctypes.CDLL(None,use_errno=True); print(l.syscall(435,None,0), ctypes.get_errno())'\` → errno 38 (ENOSYS)."
+          gh release create "$TAG" out/clone3fix.kpm out/clone3ctl out/clone3fix-module.zip out/SHA256SUMS.txt \
+            --target "$GITHUB_SHA" --title "clone3fix ${TAG}" --notes "$NOTES"
