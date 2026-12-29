@@ -1,0 +1,6 @@
+id=clone3fix
+name=clone3fix (clone3 → ENOSYS KPM)
+version=v1.0.0
+versionCode=1
+author=YuyuAww
+description=KernelPatch KPM that makes __arm64_sys_clone3 return -ENOSYS, restoring glibc clone(2) fallback on kernels with a broken clone3 backport.

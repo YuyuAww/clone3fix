@@ -1,0 +1,37 @@
+name: Build clone3fix KPM
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu zip
+
+      - name: Fetch KernelPatch headers
+        run: git clone --depth 1 https://github.com/bmax121/KernelPatch.git /tmp/KP
+
+      - name: Build
+        run: |
+          KP_DIR=/tmp/KP CC=aarch64-linux-gnu-gcc sh build.sh
+
+      - name: Package module zip
+        run: sh build-local-zip.sh out/clone3fix-module.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: clone3fix-artifacts
+          path: |
+            out/clone3fix.kpm
+            out/clone3ctl
+            out/clone3fix-module.zip

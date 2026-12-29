@@ -1,0 +1,5 @@
+out/
+*.o
+*.kpm
+clone3ctl
+*.zip
