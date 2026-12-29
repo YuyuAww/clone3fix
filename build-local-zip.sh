@@ -4,6 +4,10 @@
 set -eu
 DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 OUT_ZIP=${1:-"$DIR/clone3fix-module.zip"}
+case "$OUT_ZIP" in
+    /*) ;;
+    *) OUT_ZIP="$(pwd)/$OUT_ZIP" ;;
+esac
 
 for f in "$DIR/out/clone3fix.kpm" "$DIR/out/clone3ctl"; do
     [ -f "$f" ] || { echo "missing $f (run build.sh first)" >&2; exit 1; }
